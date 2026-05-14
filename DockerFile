@@ -1,22 +1,24 @@
-FROM maven:3.9.9-eclipse-temurin-21 AS build
+# Usa a imagem oficial do Java (Eclipse Temurin) versão 21 em Alpine (leve)
+# https://hub.docker.com/_/eclipse-temurin
+FROM eclipse-temurin:21-jdk-alpine
 
+# Define o diretório de trabalho dentro do container
 WORKDIR /app
+
+# Copia TODOS os arquivos do projeto para dentro do container
 COPY . .
 
-RUN mvn package -DskipTests
+RUN ls -la
 
-FROM registry.access.redhat.com/ubi9/openjdk-21:1.21
+# Dá permissão de execução ao Maven Wrapper
+RUN chmod +x mvnw
 
-WORKDIR /deployments
+# Faz o build do projeto com Maven
+# -DskipTests → ignora testes para acelerar
+# dependency:list → gera lista de dependências (opcional)
+#RUN ./mvnw -DoutputFile=target/mvn-dependency-list.log -B -DskipTests clean dependency:list install
+RUN ./mvnw clean package -DskipTests
 
-COPY --from=build /app/target/quarkus-app/lib/ /deployments/lib/
-COPY --from=build /app/target/quarkus-app/*.jar /deployments/
-COPY --from=build /app/target/quarkus-app/app/ /deployments/app/
-COPY --from=build /app/target/quarkus-app/quarkus/ /deployments/quarkus/
-
-EXPOSE 8080
-
-ENV JAVA_OPTS_APPEND="-Dquarkus.http.host=0.0.0.0 -Dquarkus.http.port=${PORT:8080}"
-ENV JAVA_APP_JAR="/deployments/quarkus-run.jar"
-
-ENTRYPOINT ["/opt/jboss/container/java/run/run-java.sh"]
+# Comando para iniciar a aplicação Quarkus
+# Executa o JAR gerado dentro da pasta target/quarkus-app
+CMD ["sh", "-c", "java -jar target/quarkus-app/quarkus-run.jar"]
